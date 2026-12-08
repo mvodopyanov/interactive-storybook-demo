@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Кто это? — интерактивная демоверсия</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: "Segoe UI", Arial, sans-serif; user-select: none; }
+  #stage { position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden;
+           background: #9cc center / cover; }
+
+  /* герой: место на поляне → вход (по ширине) → прыжки → ожидание → «говорит» */
+  .hero { position: absolute; display: none; }
+  .enter, .hop, .idle, .talk { position: absolute; inset: 0; transform-origin: 50% 100%; }
+  .hero img { position: absolute; bottom: 0; height: 100%; }
+  .shadow { position: absolute; bottom: -16px; left: 10%; width: 80%; height: 34px; border-radius: 50%;
+            background: rgba(40, 30, 10, .35); filter: blur(10px); }
+
+  #photo { position: absolute; left: 420px; top: 110px; padding: 20px 20px 90px; background: #fff;
+           box-shadow: 18px 22px 40px rgba(0, 0, 0, .35); opacity: 0; }
+  #photo img { display: block; height: 640px; }
+
+  .leaf { position: absolute; top: -90px; animation: fall linear forwards; pointer-events: none; }
+  @keyframes fall { to { transform: translateY(1250px) rotate(540deg); } }
+  #end { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+         font: 700 140px "Segoe UI", Arial; color: #fff; text-shadow: 0 6px 30px rgba(0, 0, 0, .45); }
+
+  /* подсказка для взрослого — мелко, внизу, только во время паузы */
+  #hint { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); color: #fff; font-size: 17px; white-space: nowrap;
+          background: rgba(0, 0, 0, .35); padding: 6px 14px; border-radius: 14px; opacity: 0; transition: opacity .4s; }
+  #hint.on { opacity: .8; }
+  #dot { position: fixed; right: 18px; bottom: 18px; width: 14px; height: 14px; border-radius: 50%; background: #fff; opacity: 0; }
+  #dot.on { animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { opacity: .15; } 50% { opacity: .7; } }
+
+  #start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+           background: rgba(0, 0, 0, .35); color: #fff; }
+  #start .title { font: 700 72px "Segoe UI", Arial; text-shadow: 0 4px 20px rgba(0, 0, 0, .4); margin-bottom: 34px; }
+  #start .btns { display: flex; gap: 28px; }
+  #start button { font: 600 40px "Segoe UI", Arial; color: #fff; background: #e0558f; border: 0; padding: 16px 44px;
+                  border-radius: 60px; cursor: pointer; box-shadow: 0 8px 30px rgba(0, 0, 0, .3); }
+  #start button.second { background: #4f9a6a; font-size: 30px; }
+  #start button:disabled { opacity: .5; cursor: wait; }
+  #start p { font-size: 19px; margin-top: 26px; opacity: .9; text-align: center; line-height: 1.6; }
+</style>
+</head>
+<body><div style="position:fixed;top:8px;left:8px;z-index:9999;background:#fff2c6;padding:8px;border-radius:8px;font:14px sans-serif">Обезличенное демо · условные фигуры · без записей голоса</div>
+<div id="stage">
+  <div id="photo"><img alt=""></div>
+  <div id="end">Конец!</div>
+</div>
+<div id="hint"></div>
+<div id="dot"></div>
+<div id="start">
+  <div class="title">Кто это? — интерактивная демоверсия</div>
+  <div class="btns">
+    <button id="go1" disabled>▶ С начала</button>
+    <button id="go2" class="second" disabled>▶ Со второй половины<br>(с уточки)</button>
+  </div>
+  <p>Пробел или щелчок — дальше · F — во весь экран · R — сначала<br>
+  Во время паузы внизу появится подсказка, в углу замигает точка: ждём ответа зрителя</p>
+</div>
+
+<script>
+window.ASSETS = {"img": {"фото": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIj48Y2lyY2xlIGN4PSIzMDAiIGN5PSIyNzAiIHI9IjE5MCIgZmlsbD0iI2VkYzI4YSIvPjxjaXJjbGUgY3g9IjI0MCIgY3k9IjIzMCIgcj0iMTgiIGZpbGw9IiMyNjM1NDEiLz48Y2lyY2xlIGN4PSIzNjAiIGN5PSIyMzAiIHI9IjE4IiBmaWxsPSIjMjYzNTQxIi8+PHBhdGggZD0iTTIzMCAzMjAgUTMwMCAzNzUgMzcwIDMyMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjYzNTQxIiBzdHJva2Utd2lkdGg9IjEyIi8+PHRleHQgeD0iMzAwIiB5PSI1MzUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjQ0Ij7QlNC10LzQvi3Qs9C10YDQvtC5PC90ZXh0Pjwvc3ZnPg==", "герой_стоит": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIj48Y2lyY2xlIGN4PSIzMDAiIGN5PSIyNzAiIHI9IjE5MCIgZmlsbD0iI2VkYzI4YSIvPjxjaXJjbGUgY3g9IjI0MCIgY3k9IjIzMCIgcj0iMTgiIGZpbGw9IiMyNjM1NDEiLz48Y2lyY2xlIGN4PSIzNjAiIGN5PSIyMzAiIHI9IjE4IiBmaWxsPSIjMjYzNTQxIi8+PHBhdGggZD0iTTIzMCAzMjAgUTMwMCAzNzUgMzcwIDMyMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjYzNTQxIiBzdHJva2Utd2lkdGg9IjEyIi8+PHRleHQgeD0iMzAwIiB5PSI1MzUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjQ0Ij7Qk9C10YDQvtC5PC90ZXh0Pjwvc3ZnPg==", "герой_машет": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIj48Y2lyY2xlIGN4PSIzMDAiIGN5PSIyNzAiIHI9IjE5MCIgZmlsbD0iI2U3YWM4OCIvPjxjaXJjbGUgY3g9IjI0MCIgY3k9IjIzMCIgcj0iMTgiIGZpbGw9IiMyNjM1NDEiLz48Y2lyY2xlIGN4PSIzNjAiIGN5PSIyMzAiIHI9IjE4IiBmaWxsPSIjMjYzNTQxIi8+PHBhdGggZD0iTTIzMCAzMjAgUTMwMCAzNzUgMzcwIDMyMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjYzNTQxIiBzdHJva2Utd2lkdGg9IjEyIi8+PHRleHQgeD0iMzAwIiB5PSI1MzUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjQ0Ij7Qn9GA0LjQstC10YIhPC90ZXh0Pjwvc3ZnPg==", "собачка": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIj48Y2lyY2xlIGN4PSIzMDAiIGN5PSIyNzAiIHI9IjE5MCIgZmlsbD0iI2RkYjQ4MyIvPjxjaXJjbGUgY3g9IjI0MCIgY3k9IjIzMCIgcj0iMTgiIGZpbGw9IiMyNjM1NDEiLz48Y2lyY2xlIGN4PSIzNjAiIGN5PSIyMzAiIHI9IjE4IiBmaWxsPSIjMjYzNTQxIi8+PHBhdGggZD0iTTIzMCAzMjAgUTMwMCAzNzUgMzcwIDMyMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjYzNTQxIiBzdHJva2Utd2lkdGg9IjEyIi8+PHRleHQgeD0iMzAwIiB5PSI1MzUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjQ0Ij7QodC+0LHQsNGH0LrQsDwvdGV4dD48L3N2Zz4=", "кошечка": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIj48Y2lyY2xlIGN4PSIzMDAiIGN5PSIyNzAiIHI9IjE5MCIgZmlsbD0iI2M4YjdkZCIvPjxjaXJjbGUgY3g9IjI0MCIgY3k9IjIzMCIgcj0iMTgiIGZpbGw9IiMyNjM1NDEiLz48Y2lyY2xlIGN4PSIzNjAiIGN5PSIyMzAiIHI9IjE4IiBmaWxsPSIjMjYzNTQxIi8+PHBhdGggZD0iTTIzMCAzMjAgUTMwMCAzNzUgMzcwIDMyMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjYzNTQxIiBzdHJva2Utd2lkdGg9IjEyIi8+PHRleHQgeD0iMzAwIiB5PSI1MzUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjQ0Ij7QmtC+0YjQtdGH0LrQsDwvdGV4dD48L3N2Zz4=", "корова": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIj48Y2lyY2xlIGN4PSIzMDAiIGN5PSIyNzAiIHI9IjE5MCIgZmlsbD0iI2M2ZDZjYiIvPjxjaXJjbGUgY3g9IjI0MCIgY3k9IjIzMCIgcj0iMTgiIGZpbGw9IiMyNjM1NDEiLz48Y2lyY2xlIGN4PSIzNjAiIGN5PSIyMzAiIHI9IjE4IiBmaWxsPSIjMjYzNTQxIi8+PHBhdGggZD0iTTIzMCAzMjAgUTMwMCAzNzUgMzcwIDMyMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjYzNTQxIiBzdHJva2Utd2lkdGg9IjEyIi8+PHRleHQgeD0iMzAwIiB5PSI1MzUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjQ0Ij7QmtC+0YDQvtCy0LA8L3RleHQ+PC9zdmc+", "мышка": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIj48Y2lyY2xlIGN4PSIzMDAiIGN5PSIyNzAiIHI9IjE5MCIgZmlsbD0iI2JkYzhkNiIvPjxjaXJjbGUgY3g9IjI0MCIgY3k9IjIzMCIgcj0iMTgiIGZpbGw9IiMyNjM1NDEiLz48Y2lyY2xlIGN4PSIzNjAiIGN5PSIyMzAiIHI9IjE4IiBmaWxsPSIjMjYzNTQxIi8+PHBhdGggZD0iTTIzMCAzMjAgUTMwMCAzNzUgMzcwIDMyMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjYzNTQxIiBzdHJva2Utd2lkdGg9IjEyIi8+PHRleHQgeD0iMzAwIiB5PSI1MzUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjQ0Ij7QnNGL0YjQutCwPC90ZXh0Pjwvc3ZnPg==", "уточка": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIj48Y2lyY2xlIGN4PSIzMDAiIGN5PSIyNzAiIHI9IjE5MCIgZmlsbD0iI2VmZDE4OCIvPjxjaXJjbGUgY3g9IjI0MCIgY3k9IjIzMCIgcj0iMTgiIGZpbGw9IiMyNjM1NDEiLz48Y2lyY2xlIGN4PSIzNjAiIGN5PSIyMzAiIHI9IjE4IiBmaWxsPSIjMjYzNTQxIi8+PHBhdGggZD0iTTIzMCAzMjAgUTMwMCAzNzUgMzcwIDMyMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjYzNTQxIiBzdHJva2Utd2lkdGg9IjEyIi8+PHRleHQgeD0iMzAwIiB5PSI1MzUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjQ0Ij7Qo9GC0L7Rh9C60LA8L3RleHQ+PC9zdmc+", "лягушка": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIj48Y2lyY2xlIGN4PSIzMDAiIGN5PSIyNzAiIHI9IjE5MCIgZmlsbD0iIzliY2RiMSIvPjxjaXJjbGUgY3g9IjI0MCIgY3k9IjIzMCIgcj0iMTgiIGZpbGw9IiMyNjM1NDEiLz48Y2lyY2xlIGN4PSIzNjAiIGN5PSIyMzAiIHI9IjE4IiBmaWxsPSIjMjYzNTQxIi8+PHBhdGggZD0iTTIzMCAzMjAgUTMwMCAzNzUgMzcwIDMyMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjYzNTQxIiBzdHJva2Utd2lkdGg9IjEyIi8+PHRleHQgeD0iMzAwIiB5PSI1MzUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjQ0Ij7Qm9GP0LPRg9GI0LrQsDwvdGV4dD48L3N2Zz4=", "зайка": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIj48Y2lyY2xlIGN4PSIzMDAiIGN5PSIyNzAiIHI9IjE5MCIgZmlsbD0iI2U0YzJjYSIvPjxjaXJjbGUgY3g9IjI0MCIgY3k9IjIzMCIgcj0iMTgiIGZpbGw9IiMyNjM1NDEiLz48Y2lyY2xlIGN4PSIzNjAiIGN5PSIyMzAiIHI9IjE4IiBmaWxsPSIjMjYzNTQxIi8+PHBhdGggZD0iTTIzMCAzMjAgUTMwMCAzNzUgMzcwIDMyMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjYzNTQxIiBzdHJva2Utd2lkdGg9IjEyIi8+PHRleHQgeD0iMzAwIiB5PSI1MzUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjQ0Ij7Ql9Cw0LnQutCwPC90ZXh0Pjwvc3ZnPg==", "мишка": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2MDAiIGhlaWdodD0iNjAwIj48Y2lyY2xlIGN4PSIzMDAiIGN5PSIyNzAiIHI9IjE5MCIgZmlsbD0iI2MyOWY4MiIvPjxjaXJjbGUgY3g9IjI0MCIgY3k9IjIzMCIgcj0iMTgiIGZpbGw9IiMyNjM1NDEiLz48Y2lyY2xlIGN4PSIzNjAiIGN5PSIyMzAiIHI9IjE4IiBmaWxsPSIjMjYzNTQxIi8+PHBhdGggZD0iTTIzMCAzMjAgUTMwMCAzNzUgMzcwIDMyMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjYzNTQxIiBzdHJva2Utd2lkdGg9IjEyIi8+PHRleHQgeD0iMzAwIiB5PSI1MzUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIiBmb250LXNpemU9IjQ0Ij7QnNC40YjQutCwPC90ZXh0Pjwvc3ZnPg==", "фон": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxOTIwIiBoZWlnaHQ9IjEwODAiPjxyZWN0IHdpZHRoPSIxOTIwIiBoZWlnaHQ9IjEwODAiIGZpbGw9IiNkOWVkZTgiLz48cGF0aCBkPSJNMCA3ODBRNTAwIDU4MCA5NjAgNzgwVDE5MjAgNzgwVjEwODBIMCIgZmlsbD0iI2E4Y2NiNCIvPjwvc3ZnPg=="}, "snd": {}};
+</script>
+<script>window.PULSE = {};</script>
+<script>
+const A = ASSETS;
+const SPEED = new URLSearchParams(location.search).has("fast") ? 4 : 1;   // ?fast — быстрая проверка
+const stage = document.getElementById("stage");
+const sleep = ms => new Promise(r => setTimeout(r, ms / SPEED));
+const ani = (el, frames, opt) => { const a = el.animate(frames, opt); a.playbackRate = SPEED; return a; };
+// дождаться движения, но не дольше его длины: если браузер притормозил анимацию, история не зависнет
+const done = (anim, ms) => Promise.race([anim.finished, sleep(ms + 250)]);
+
+function fit() {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  stage.style.transform = `translate(${(innerWidth - 1920 * s) / 2}px, ${(innerHeight - 1080 * s) / 2}px) scale(${s})`;
+}
+addEventListener("resize", fit); fit();
+stage.style.backgroundImage = `url("${A.img.фон}")`;
+document.querySelector("#photo img").src = A.img.фото;
+
+// зверята по сценарию: имя, начало имён файлов с голосом, рост на странице
+const ANIMALS = [
+  { id: "собачка", k: "соб", h: 360 }, { id: "кошечка", k: "кош", h: 320 },
+  { id: "корова", k: "кор", h: 470 },  { id: "мышка", k: "мыш", h: 300 },
+  { id: "уточка", k: "ут", h: 380 },   { id: "лягушка", k: "ляг", h: 300 },
+  { id: "зайка", k: "зай", h: 400 },   { id: "мишка", k: "миш", h: 440 },
+];
+const SOUND_WORD = { собачка: "«гав»", кошечка: "«мяу»", корова: "«му»", мышка: "«пи-пи»", уточка: "«кря»",
+                     лягушка: "«ква»", зайка: "«прыг-скок»", мишка: "«топ-топ»" };
+const TOGETHER = { зайка: " Попрыгайте вместе!", мишка: " Потопайте вместе!" };
+// финал: рост, центр по ширине, где лапы, задний ряд (1) или передний (0)
+const FINAL = { корова: [400, 250, 830, 1], мишка: [330, 590, 830, 1], зайка: [330, 1360, 830, 1], уточка: [300, 1700, 830, 1],
+                собачка: [290, 330, 1015, 0], кошечка: [250, 650, 1015, 0], лягушка: [220, 1290, 1015, 0], мышка: [240, 1630, 1015, 0] };
+
+// как каждый «говорит»: двигается в такт своему голосу (e — громкость 0…1, t — секунды)
+const TALK = {
+  герой:    (e, t) => `translateY(${-16 * e}px) scale(1, ${1 + .025 * e})`,
+  собачка: (e, t) => `translateY(${-75 * e}px) scale(${1 - .04 * e}, ${1 + .07 * e})`,
+  кошечка: (e, t) => `translateY(${-15 * e}px) scale(${1 - .05 * e}, ${1 + .12 * e})`,   // потягивается
+  корова:  (e, t) => `rotate(${7 * e}deg) translateY(${8 * e}px)`,                        // кивает
+  мышка:   (e, t) => `translateY(${-60 * e}px) scale(${1 + .05 * e}, ${1 - .04 * e})`,   // мелко прыгает
+  уточка:  (e, t) => `translateY(${-12 * e}px) rotate(${Math.sin(t * 14) * 7 * e}deg)`,   // переваливается
+  лягушка: (e, t) => `translateY(${-140 * e}px) scale(${1 - .05 * e}, ${1 + .1 * e})`,   // большие прыжки
+  зайка:   (e, t) => `translateX(${Math.sin(t * 6) * 20 * e}px) translateY(${-130 * e}px)`,
+  мишка:   (e, t) => `translateY(${12 * e}px) rotate(${Math.sin(t * 9) * 5 * Math.min(1, e * 2)}deg)`,  // топает
+};
+
+function makeHero(kind, srcs) {
+  const el = document.createElement("div");
+  el.className = "hero";
+  el.dataset.kind = kind;
+  el.style.zIndex = 2;
+  el.innerHTML = '<div class="enter"><div class="shadow"></div><div class="hop"><div class="idle"><div class="talk"></div></div></div></div>';
+  el.imgs = srcs.map(src => { const im = new Image(); im.src = src; im.alt = ""; el.querySelector(".talk").appendChild(im); return im; });
+  el.x = 0;
+  stage.appendChild(el);
+  return el;
+}
+const part = (h, cls) => h.querySelector("." + cls);
+
+// поставить героя: центр по ширине, где стоят ноги, рост
+function place(el, cx, feet, h) {
+  const im = el.imgs[0], w = im.naturalWidth * h / im.naturalHeight;
+  const legs = (el.legs ? el.legs[0] : .5) * w;
+  Object.assign(el.style, { left: cx - legs + "px", top: feet - h + "px", width: w + "px", height: h + "px" });
+  el.imgs.forEach((img, i) => {   // вторая поза Героя шире (поднятая рука) — ноги на том же месте
+    if (i) img.style.left = legs - el.legs[i] * img.naturalWidth * h / img.naturalHeight + "px";
+  });
+}
+
+const heroDemo = makeHero("герой", [A.img.герой_стоит, A.img.герой_машет]);
+heroDemo.legs = [0.5093, 0.5462];    // где ноги по ширине картинки: «стоит» и «машет»
+const heroes = {};
+ANIMALS.forEach(a => heroes[a.id] = makeHero(a.id, [A.img[a.id]]));
+function pose(name) {
+  heroDemo.imgs[0].style.display = name === "стоит" ? "" : "none";
+  heroDemo.imgs[1].style.display = name === "машет" ? "" : "none";
+}
+pose("стоит");
+
+function setIdle(h, kind) {
+  const idle = part(h, "idle");
+  idle.getAnimations().forEach(a => a.cancel());
+  const loop = { iterations: Infinity, easing: "ease-in-out" };
+  if (kind === "дышит") ani(idle, [{ transform: "rotate(-.8deg) scaleY(1)" }, { transform: "rotate(.8deg) scaleY(1.012)" }],
+                         { ...loop, duration: 3200, direction: "alternate" });
+  if (kind === "топчется") ani(idle, [{ transform: "rotate(-3deg)" }, { transform: "translateY(-7px)" }, { transform: "rotate(3deg)" },
+                                      { transform: "translateY(-7px)" }, { transform: "rotate(-3deg)" }], { ...loop, duration: 850 + Math.random() * 250 });
+  if (kind === "машет") ani(idle, [{ transform: "rotate(-2.5deg)" }, { transform: "rotate(2.5deg)" }], { ...loop, duration: 380, direction: "alternate" });
+}
+
+async function walk(h, toX, ms) {          // идти шагами до сдвига toX от своего места
+  h.style.display = "block";
+  setIdle(h, null);
+  const steps = ani(part(h, "hop"), [{ transform: "translateY(0) rotate(-2deg)" }, { transform: "translateY(-18px) rotate(2deg)" }],
+                    { duration: 360, iterations: Infinity, direction: "alternate", easing: "ease-in-out" });
+  await done(ani(part(h, "enter"), [{ transform: `translateX(${h.x}px)` }, { transform: `translateX(${toX}px)` }],
+                 { duration: ms, easing: "cubic-bezier(.3,.1,.4,1)", fill: "forwards" }), ms);
+  steps.cancel();
+  h.x = toX;
+}
+const HOPS = [
+  { transform: "translateY(0) scale(1, 1)", offset: 0 },     { transform: "translateY(-230px) scale(.96, 1.05)", offset: .15 },
+  { transform: "translateY(0) scale(1.1, .85)", offset: .3 }, { transform: "translateY(0) scale(1, 1)", offset: .36 },
+  { transform: "translateY(-150px) scale(.97, 1.04)", offset: .52 }, { transform: "translateY(0) scale(1.08, .88)", offset: .68 },
+  { transform: "translateY(0) scale(1, 1)", offset: .74 },   { transform: "translateY(-45px)", offset: .86 },
+  { transform: "translateY(0) scale(1, 1)", offset: 1 },
+];
+async function jumpIn(h, fromX, ms = 1500) {   // выпрыгивает из-за края
+  h.style.display = "block";
+  setIdle(h, null);
+  ani(part(h, "hop"), HOPS, { duration: ms, easing: "ease-out" });
+  await done(ani(part(h, "enter"), [{ transform: `translateX(${fromX}px)` }, { transform: "translateX(0)" }],
+                 { duration: ms, easing: "cubic-bezier(.2,.6,.3,1)", fill: "forwards" }), ms);
+  h.x = 0;
+  setIdle(h, "топчется");
+}
+async function jumpOut(h, toX, ms = 1300) {
+  setIdle(h, null);
+  ani(part(h, "hop"), HOPS, { duration: ms, easing: "ease-in" });
+  await done(ani(part(h, "enter"), [{ transform: `translateX(${h.x}px)` }, { transform: `translateX(${toX}px)` }],
+                 { duration: ms, easing: "ease-in", fill: "forwards" }), ms);
+  h.style.display = "none";
+}
+const happy = h => ani(part(h, "hop"), [{ transform: "translateY(0)" }, { transform: "translateY(-60px) scale(.97, 1.04)", offset: .4 },
+                                        { transform: "translateY(0) scale(1.06, .92)", offset: .8 }, { transform: "translateY(0)" }],
+                       { duration: 500, easing: "ease-out" });
+const bow = h => ani(part(h, "hop"), [{ transform: "rotate(0)" }, { transform: "rotate(9deg) translateY(14px) scale(1, .93)", offset: .4 },
+                                      { transform: "rotate(0)" }], { duration: 1000, easing: "ease-in-out" });
+
+function leaves() {
+  const icons = ["🍂", "🍁", "⭐", "🍂", "🍁"];
+  for (let i = 0; i < 30; i++) {
+    const s = document.createElement("span");
+    s.className = "leaf";
+    s.textContent = icons[i % icons.length];
+    s.style.left = Math.random() * 1880 + "px";
+    s.style.fontSize = 40 + Math.random() * 40 + "px";
+    s.style.animationDuration = (4 + Math.random() * 3) / SPEED + "s";
+    s.style.animationDelay = Math.random() * 1.5 / SPEED + "s";
+    stage.appendChild(s);
+    setTimeout(() => s.remove(), 9000 / SPEED);
+  }
+}
+
+// голос: who — кто «говорит» (один герой или список), scale — насколько сильно двигается
+function play(name, who = [], scale = 1) {
+  return new Promise(done => {
+    const p = PULSE[name] || { dur: 1.5, env: [] };
+    const list = [].concat(who).map(h => ({ talk: part(h, "talk"), f: TALK[h.dataset.kind] }));
+    if (!A.snd[name]) {
+      list.forEach(x => x.talk.animate([{transform:"translateY(0)"},{transform:"translateY(-15px)"},{transform:"translateY(0)"}],{duration:500 / SPEED,iterations:2}));
+      setTimeout(done, 1000 / SPEED); return;
+    }
+    const a = new Audio(A.snd[name]);
+    a.playbackRate = SPEED;
+    let t0 = null, raf = 0, finished = false;
+    const now = () => t0 === null ? a.currentTime : (performance.now() - t0) / 1000 * SPEED;
+    const tick = () => {
+      const t = now(), e = (p.env[Math.min(p.env.length - 1, Math.floor(t * FPS))] || 0) * scale;
+      list.forEach(x => x.talk.style.transform = x.f(e, t));
+      raf = requestAnimationFrame(tick);
+    };
+    const finish = () => {
+      if (finished) return;
+      finished = true; cancelAnimationFrame(raf);
+      list.forEach(x => x.talk.style.transform = "");
+      done();
+    };
+    a.onended = finish;
+    a.play().then(tick).catch(() => { t0 = performance.now(); tick(); setTimeout(finish, p.dur * 1000 / SPEED); });
+    setTimeout(finish, (p.dur * 1000 + 2000) / SPEED);   // страховка, если звук так и не закончился
+  });
+}
+
+// пауза для зрителя: дальше — по пробелу или щелчку
+const hint = document.getElementById("hint"), dot = document.getElementById("dot");
+let next = null;
+function waitParent(text) {
+  hint.textContent = text; hint.classList.add("on"); dot.classList.add("on");
+  return new Promise(r => next = r).then(() => { hint.classList.remove("on"); dot.classList.remove("on"); });
+}
+function go() { if (next) { const r = next; next = null; r(); } }
+
+async function intro() {
+  const ph = document.getElementById("photo");
+  await done(ani(ph, [{ opacity: 0, transform: "rotate(-8deg) scale(.6)" }, { opacity: 1, transform: "rotate(4deg) scale(1)" }],
+                 { duration: 900, easing: "cubic-bezier(.2,.7,.3,1.2)", fill: "forwards" }), 900);
+  await play("вед_это_герой");
+  await waitParent("Покажите на фото: кто это? Зритель может ответить. Пробел — дальше");
+  await done(ani(ph, [{ opacity: 1, transform: "rotate(4deg) scale(1)" }, { opacity: 0, transform: "translateX(-700px) rotate(-14deg) scale(.5)" }],
+                 { duration: 700, easing: "ease-in", fill: "forwards" }), 700);
+}
+
+async function heroDemoIn() {
+  place(heroDemo, 560, 960, 700);
+  heroDemo.x = -900;
+  const steps = walk(heroDemo, 0, 3600);
+  await play("вед_идёт");
+  await steps;
+  setIdle(heroDemo, "дышит");
+}
+
+async function meeting(an, i) {
+  const h = heroes[an.id];
+  place(h, 1340, 950, an.h);
+  await play("герой_кто", heroDemo);
+  await jumpIn(h, 800);
+  await waitParent("Ждём: зритель ответит, кто это. Пробел — дальше");
+  happy(h);
+  await play(`вед_это_${an.id}`);
+  await play(`герой_как_${an.id}`, heroDemo);
+  await waitParent(`Ждём: зритель назовёт ${SOUND_WORD[an.id]} сама. Пробел — дальше`);
+  await play(`${an.k}_звук`, h);
+  await play(`вед_скажет_${an.id}`);
+  await waitParent(`Ждём, пока зритель повторит ${SOUND_WORD[an.id]}.${TOGETHER[an.id] || ""} Пробел — дальше`);
+  bow(h);
+  await play(`${an.k}_пока`, h, .6);
+  pose("машет"); setIdle(heroDemo, "машет");
+  await play("герой_пока", heroDemo);
+  await jumpOut(h, 900);
+  pose("стоит"); setIdle(heroDemo, "дышит");
+  if (an.id === "мышка") await waitParent("Привал: можно закончить на сегодня. В следующий раз — кнопка «Со второй половины». Пробел — дальше");
+  else if (i < ANIMALS.length - 1) await waitParent("Помашите вместе: «Пока-пока!» Пробел — следующий зверёк");
+}
+
+async function finale() {
+  await walk(heroDemo, 400, 1800);           // Герой выходит в центр
+  setIdle(heroDemo, "дышит");
+  const order = ["корова", "мишка", "зайка", "уточка", "собачка", "кошечка", "лягушка", "мышка"];
+  for (const id of order) {              // зверята сбегаются: сначала задний ряд, потом передний
+    const [hh, cx, feet, back] = FINAL[id], h = heroes[id];
+    h.style.zIndex = back ? 1 : 3;
+    place(h, cx, feet, hh);
+    jumpIn(h, cx < 960 ? -900 : 900, 1300);
+    await sleep(280);
+  }
+  await sleep(1400);
+  const all = order.map(id => heroes[id]);
+  await play("хор_как_зовут", all, .7);
+  await waitParent("Ждём: зритель назовёт своё имя. Пробел — дальше");
+  await play("герой_имя", heroDemo);
+  leaves();                              // зверята радуются — каждый своим голосом
+  await Promise.all(ANIMALS.map((a, j) => sleep(j * 450).then(() => play(`${a.k}_звук`, heroes[a.id], .8))));
+  pose("машет"); setIdle(heroDemo, "машет"); all.forEach(bow);
+  await play("герой_пока_зверята", heroDemo);
+  await waitParent("Помашите зверятам! Пробел — дальше");
+  pose("стоит");
+  const steps = walk(heroDemo, -1500, 4500);
+  await play("вед_домой");
+  await steps;
+  document.getElementById("end").style.display = "flex";
+  leaves();
+  await waitParent("Конец! R — сначала");
+}
+
+async function story(from) {
+  if (from === 0) await intro();
+  await heroDemoIn();
+  for (let i = from; i < ANIMALS.length; i++) await meeting(ANIMALS[i], i);
+  await finale();
+}
+
+function begin(from, e) {
+  e.stopPropagation();
+  document.getElementById("start").remove();
+  document.documentElement.requestFullscreen?.().catch(() => {});
+  story(from);
+}
+document.getElementById("go1").addEventListener("click", e => begin(0, e));
+document.getElementById("go2").addEventListener("click", e => begin(4, e));
+Promise.all([...stage.querySelectorAll("img")].map(im => im.decode().catch(() => {})))
+  .then(() => document.querySelectorAll("#start button").forEach(b => b.disabled = false));
+
+addEventListener("keydown", e => {
+  if (e.code === "Space" || e.code === "Enter" || e.code === "ArrowRight") { e.preventDefault(); go(); }
+  if (e.code === "KeyF") document.documentElement.requestFullscreen?.().catch(() => {});
+  if (e.code === "KeyR") location.reload();
+});
+stage.addEventListener("click", go);
+</script>
+</body>
+</html>
